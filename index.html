@@ -184,6 +184,10 @@ input[type=range]{width:100%;accent-color:var(--ui)}
       <input type="range" id="size" min="18" max="48" step="1" value="28">
     </div>
     <div class="field">
+      <span class="label">上一句和下一句</span>
+      <button id="context" type="button" aria-pressed="false">现在只显示当前这一句</button>
+    </div>
+    <div class="field">
       <span class="label">字幕走速</span>
       <div class="stepper">
         <button id="rateDown" type="button">慢一点</button>
@@ -224,6 +228,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
   const S = {
     raw: DEMO, name: '示例字幕', started: false, running: false,
     baseT: 0, baseWall: 0, rate: 1, color: '#c23b2a', bright: 100, size: 28,
+    context: false,   // 是否同时显示上一句和下一句
   };
   let cues = [];
 
@@ -319,8 +324,10 @@ input[type=range]{width:100%;accent-color:var(--ui)}
       next = cues[0] ? cues[0].t : '';
     } else {
       cur = live ? cues[i].t : '';
-      prev = live ? (cues[i - 1] ? cues[i - 1].t : '') : (i >= 0 ? cues[i].t : '');
-      next = cues[i + 1] ? cues[i + 1].t : '';
+      if (S.context) {
+        prev = live ? (cues[i - 1] ? cues[i - 1].t : '') : (i >= 0 ? cues[i].t : '');
+        next = cues[i + 1] ? cues[i + 1].t : '';
+      }
     }
     el.cur.classList.toggle('hint', !S.started);
     put('prev', el.prev, prev); put('cur', el.cur, cur); put('next', el.next, next);
@@ -339,6 +346,8 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     r.setProperty('--size', S.size + 'px');
     $('bright').value = S.bright; $('size').value = S.size;
     $('rateOut').textContent = (S.rate * 100).toFixed(2) + '%';
+    $('context').textContent = S.context ? '现在同时显示前后句，点这里改为只显示当前句' : '现在只显示当前这一句，点这里同时显示前后句';
+    $('context').setAttribute('aria-pressed', String(S.context));
     for (const b of $('colors').children) b.setAttribute('aria-pressed', String(b.dataset.color === S.color));
   }
 
@@ -450,6 +459,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     const b = e.target.closest('button');
     if (b) { S.color = b.dataset.color; save(); applyLook(); }
   });
+  $('context').addEventListener('click', () => { S.context = !S.context; save(); applyLook(); render(true); });
   $('bright').addEventListener('input', () => { S.bright = +$('bright').value; save(); applyLook(); });
   $('size').addEventListener('input', () => { S.size = +$('size').value; save(); applyLook(); });
   function setRate(r) {
