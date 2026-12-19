@@ -206,6 +206,11 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     <div class="field">
       <button id="restart" type="button">回到开头，重新等第一句</button>
     </div>
+    <div class="field">
+      <span class="label">版本</span>
+      <p class="note" id="ver"></p>
+      <button id="update" type="button">检查更新</button>
+    </div>
   </div>
 </section>
 
@@ -216,6 +221,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
   'use strict';
   const $ = id => document.getElementById(id);
   const KEY = 'cinesub.v1';
+  const VERSION = 5;   // 每次改页面都加一，并同步改 version.json
 
   const DEMO = [
     ['00:00:02,000', '00:00:05,500', '示例字幕：这是第一句'],
@@ -384,7 +390,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
       : '这台手机上可能不生效。进场前把手机的自动锁屏设为「永不」，看完再改回来。';
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { if (S.running && !lock) keepAwake(); render(); }
+    if (document.visibilityState === 'visible') { if (S.running && !lock) keepAwake(); render(); checkUpdate(false); }
   });
 
   // ---------- 操作 ----------
@@ -491,6 +497,32 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     save(); render(true); $('setSheet').hidden = true;
   });
 
+  // ---------- 更新 ----------
+  // 托管方会让浏览器把页面缓存 10 分钟，主屏幕 App 又常常直接从后台恢复，所以自己查版本号。
+  // 没在放字幕时发现新版就自动换上；正在放时只提示，不打断。
+  async function checkUpdate(manual) {
+    const say = t => { $('ver').textContent = '当前版本 ' + VERSION + (t ? '，' + t : ''); };
+    say('');
+    if (location.protocol !== 'https:') return;
+    try {
+      if (manual) say('正在检查');
+      const r = await fetch('version.json?' + Date.now(), { cache: 'no-store' });
+      const v = (await r.json()).v;
+      if (!(v > VERSION)) { say(manual ? '已是最新' : ''); return; }
+      if (S.running && !manual) { say('有新版本 ' + v + '，看完后点「检查更新」'); return; }
+      let tried = 0;
+      try { tried = +sessionStorage.getItem('cinesub.updated') || 0; } catch (e) {}
+      if (tried >= v && !manual) { say('有新版本 ' + v + '，点「检查更新」'); return; }
+      try { sessionStorage.setItem('cinesub.updated', v); } catch (e) {}
+      say('正在更新到版本 ' + v);
+      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+      await fetch('index.html', { cache: 'reload' });
+      await fetch('./', { cache: 'reload' });
+      location.reload();
+    } catch (e) { say(manual ? '检查失败，可能没有网络，或这个页面不支持在线更新' : ''); }
+  }
+  $('update').addEventListener('click', () => checkUpdate(true));
+
   // ---------- 启动 ----------
   function start(data) {
     load(data);
@@ -499,6 +531,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => S); } catch (e) {}
     // 独立网址下注册离线缓存，之后没有网络也能打开（嵌在别的页面里时会被拒绝，忽略即可）
     try { if ('serviceWorker' in navigator && window.top === window) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+    checkUpdate(false);
   }
   window.__cinesub = { parseSubs };
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
