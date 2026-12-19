@@ -32,7 +32,7 @@ html,body{height:100%;margin:0}
 body{
   background:var(--bg);color:var(--ui);font-family:var(--font);font-size:14px;line-height:1.5;
   display:flex;flex-direction:column;overflow:hidden;
-  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
   -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
   user-select:none;-webkit-user-select:none;
 }
@@ -43,13 +43,15 @@ button{
 button:active{background:var(--panel);color:var(--ui-strong)}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ui);outline-offset:2px}
 
-.bar{display:flex;gap:12px;align-items:baseline;justify-content:space-between;padding:10px 16px 0;font-size:12px}
+.bar{display:flex;gap:12px;align-items:baseline;justify-content:space-between;font-size:12px;
+  padding:10px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left))}
 .bar .num{font-family:var(--num);font-variant-numeric:tabular-nums;color:var(--ui-strong)}
 #fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 
 #stage{
   flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:18px;
-  padding:16px 20px;text-align:center;opacity:var(--bright);color:var(--ink);cursor:pointer;overflow:hidden;
+  padding:16px var(--pad-r, max(20px, env(safe-area-inset-right))) 16px var(--pad-l, max(20px, env(safe-area-inset-left)));
+  text-align:center;opacity:var(--bright);color:var(--ink);cursor:pointer;overflow:hidden;
 }
 #stage p{margin:0;white-space:pre-line;text-wrap:balance;overflow-wrap:anywhere}
 #cur{font-size:var(--size);line-height:1.45;font-weight:500;min-height:1.45em}
@@ -57,7 +59,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #prev:empty,#next:empty{display:none}
 #cur.hint{font-size:min(calc(var(--size) * .62), 30px);font-weight:400;opacity:.6}
 
-#controls{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
+#controls{display:flex;flex-direction:column;gap:10px;
+  padding:0 max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left))}
 .row{display:flex;gap:10px}
 .row > *{flex:1;min-width:0}
 #main{flex:2.2;color:var(--ui-strong);border-color:#3a2a24;font-size:15px}
@@ -100,7 +103,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
 
 @media (orientation:landscape) and (max-height:480px){
   .bar{padding-top:6px}
-  #stage{gap:8px;padding:6px 20px}
+  #stage{gap:8px;padding-top:6px;padding-bottom:6px}
   #controls{gap:6px;padding-bottom:8px}
   #controls .row{gap:8px}
   button{min-height:40px}
@@ -221,7 +224,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
   'use strict';
   const $ = id => document.getElementById(id);
   const KEY = 'cinesub.v1';
-  const VERSION = 5;   // 每次改页面都加一，并同步改 version.json
+  const VERSION = 6;   // 每次改页面都加一，并同步改 version.json
 
   const DEMO = [
     ['00:00:02,000', '00:00:05,500', '示例字幕：这是第一句'],
@@ -358,7 +361,21 @@ input[type=range]{width:100%;accent-color:var(--ui)}
     let px = S.size;
     while (st.scrollHeight > st.clientHeight + 1 && px > 22) { px -= 4; el.cur.style.fontSize = px + 'px'; }
   }
-  addEventListener('resize', fit);
+  // 横屏时灵动岛（刘海）只在一侧，另一侧没有遮挡：把那一侧的留白放开，字幕能用上更宽的屏幕。
+  // window.orientation：90 = 机顶朝左（灵动岛在左），-90 = 机顶朝右。
+  function pads() {
+    const r = document.documentElement.style;
+    let o = 0;
+    if (typeof window.orientation === 'number') o = window.orientation;
+    else if (screen.orientation) o = screen.orientation.angle === 270 ? -90 : screen.orientation.angle;
+    r.removeProperty('--pad-l'); r.removeProperty('--pad-r');
+    if (o === 90) r.setProperty('--pad-r', '12px');
+    else if (o === -90) r.setProperty('--pad-l', '12px');
+    fit();
+  }
+  addEventListener('resize', pads);
+  addEventListener('orientationchange', pads);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', pads);
 
   function applyLook() {
     const r = document.documentElement.style;
@@ -526,7 +543,7 @@ input[type=range]{width:100%;accent-color:var(--ui)}
   // ---------- 启动 ----------
   function start(data) {
     load(data);
-    applyLook(); render(true);
+    applyLook(); render(true); pads();
     setInterval(render, 100);
     try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => S); } catch (e) {}
     // 独立网址下注册离线缓存，之后没有网络也能打开（嵌在别的页面里时会被拒绝，忽略即可）
